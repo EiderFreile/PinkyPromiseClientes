@@ -417,12 +417,19 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 
       <!-- Paso 1: Servicios -->
       <div id="step-1">
-        <div class="section-label">1. Elige tu set y tus servicios</div>
+        <div class="section-label">1. Elige tu set o tus servicios</div>
 
         <!-- Set de la galería (opcional) -->
         <div id="res-set-box" style="padding:0 16px 10px;">
           <div id="res-set-selected" style="display:none;background:var(--white);border:1.5px solid rgba(196,135,141,0.25);border-radius:12px;padding:10px;align-items:center;gap:12px;"></div>
           <button id="res-set-btn" onclick="abrirSelectorSet()" style="width:100%;padding:14px;border-radius:12px;border:2px dashed rgba(196,135,141,0.3);background:var(--cream);font-family:'Jost',sans-serif;font-size:0.88rem;color:var(--rose-dim);cursor:pointer;">✨ Elegir un set de la galería</button>
+        </div>
+
+        <!-- Separador "o" -->
+        <div style="display:flex;align-items:center;gap:12px;padding:2px 28px 12px;">
+          <div style="flex:1;height:1px;background:rgba(196,135,141,0.3);"></div>
+          <span style="font-family:'Jost',sans-serif;font-size:0.85rem;color:var(--rose-dim);font-weight:600;">o</span>
+          <div style="flex:1;height:1px;background:rgba(196,135,141,0.3);"></div>
         </div>
 
         <!-- Lista de servicios añadidos -->
