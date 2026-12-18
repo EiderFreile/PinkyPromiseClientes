@@ -223,6 +223,21 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 .sub-time { width: 56px; text-align: right; font-size: 0.75rem; color: var(--rose-dim); font-weight: 600; flex-shrink: 0; }
 .sub-price { width: 84px; text-align: right; font-size: 0.75rem; color: var(--rose-dim); font-weight: 600; flex-shrink: 0; }
 
+/* ── GALERÍA ── */
+.gal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-style: italic; color: var(--text); margin: 10px 16px 10px; }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 0 16px 10px; }
+.gal-item { position: relative; aspect-ratio: 4/5; border-radius: 12px; overflow: hidden; background: var(--cream); cursor: pointer; border: none; padding: 0; display: block; width: 100%; }
+.gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-price { position: absolute; left: 6px; bottom: 6px; background: rgba(13,8,8,0.78); color: #fff; font-size: 0.66rem; font-weight: 600; padding: 3px 8px; border-radius: 10px; font-family: 'Jost', sans-serif; }
+#viewer { display: none; position: fixed; inset: 0; z-index: 900; background: rgba(13,8,8,0.95); flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+#viewer.open { display: flex; }
+.viewer-stage { position: relative; width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: center; }
+.viewer-img { max-width: 100%; max-height: 62vh; border-radius: 14px; object-fit: contain; display: block; }
+.viewer-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.2); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.viewer-arrow:disabled { opacity: 0.25; cursor: default; }
+.viewer-prev { left: 6px; } .viewer-next { right: 6px; }
+.viewer-close { position: absolute; top: 14px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,0.15); color: #fff; font-size: 1.1rem; cursor: pointer; }
+
 /* ── RESERVA: DATOS Y FOTOS ── */
 .res-type-btn {
   flex: 1; padding: 12px 8px; border-radius: 12px; border: 1.5px solid var(--cream-dark);
@@ -331,6 +346,30 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
   </div>
 </div>
 
+<!-- VISOR DE LA GALERÍA -->
+<div id="viewer" onclick="if(event.target===this)cerrarVisor()">
+  <button class="viewer-close" onclick="cerrarVisor()">✕</button>
+  <div class="viewer-stage">
+    <button class="viewer-arrow viewer-prev" id="viewer-prev" onclick="visorMover(-1)">‹</button>
+    <img id="viewer-img" class="viewer-img" alt="">
+    <button class="viewer-arrow viewer-next" id="viewer-next" onclick="visorMover(1)">›</button>
+  </div>
+  <div id="viewer-info" style="color:#fff;font-family:'Jost',sans-serif;font-size:1rem;font-weight:600;margin-top:16px;text-align:center;min-height:1.4em;"></div>
+  <div id="viewer-count" style="color:rgba(255,255,255,0.5);font-family:'Jost',sans-serif;font-size:0.72rem;margin-top:4px;letter-spacing:1px;"></div>
+  <button class="btn btn-rose" style="margin-top:16px;padding:14px 26px;" onclick="reservarConSet()">💅 Me lo quiero hacer</button>
+</div>
+
+<!-- ELEGIR SET AL RESERVAR -->
+<div id="set-picker" style="display:none;position:fixed;inset:0;z-index:850;background:rgba(13,8,8,0.85);align-items:flex-end;justify-content:center;" onclick="if(event.target===this)cerrarSelectorSet()">
+  <div style="background:var(--white);border-radius:20px 20px 0 0;width:100%;max-width:600px;max-height:85vh;overflow:auto;padding:20px 0 28px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 20px 6px;">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.5rem;font-style:italic;color:var(--text);">Elige un set</div>
+      <button onclick="cerrarSelectorSet()" style="background:none;border:none;font-size:1.4rem;color:var(--text-light);cursor:pointer;">✕</button>
+    </div>
+    <div id="set-picker-body"></div>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div id="toast"></div>
 
@@ -350,10 +389,10 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
     <!-- NOVEDADES -->
     <div class="tab-page active" id="tab-novedades">
       <div class="page-header">
-        <h1>Novedades</h1>
-        <p>Tendencias y novedades del estudio</p>
+        <h1>Galería</h1>
+        <p>Nuestros sets e ideas para ti</p>
       </div>
-      <div id="novedades-feed" style="padding:8px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,320px));gap:16px;justify-content:center;"></div>
+      <div id="novedades-feed" style="padding:0 0 16px;"></div>
     </div>
 
     <!-- SERVICIOS -->
@@ -374,7 +413,13 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 
       <!-- Paso 1: Servicios -->
       <div id="step-1">
-        <div class="section-label">1. Elige tus servicios</div>
+        <div class="section-label">1. Elige tu set y tus servicios</div>
+
+        <!-- Set de la galería (opcional) -->
+        <div id="res-set-box" style="padding:0 16px 10px;">
+          <div id="res-set-selected" style="display:none;background:var(--white);border:1.5px solid rgba(196,135,141,0.25);border-radius:12px;padding:10px;align-items:center;gap:12px;"></div>
+          <button id="res-set-btn" onclick="abrirSelectorSet()" style="width:100%;padding:14px;border-radius:12px;border:2px dashed rgba(196,135,141,0.3);background:var(--cream);font-family:'Jost',sans-serif;font-size:0.88rem;color:var(--rose-dim);cursor:pointer;">✨ Elegir un set de la galería</button>
+        </div>
 
         <!-- Lista de servicios añadidos -->
         <div id="res-services-added" style="display:none;padding:0 16px 4px;">
@@ -532,8 +577,8 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 
   <nav id="nav">
     <button class="nav-btn active" onclick="switchTab('novedades',this)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-      Novedades<div class="nav-dot"></div>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      Galería<div class="nav-dot"></div>
     </button>
     <button class="nav-btn" onclick="switchTab('servicios',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
@@ -772,6 +817,7 @@ let resClientType = 'new';  // 'new' = primera vez · 'existing' = ya es clienta
 let resUseOther = false;
 let resSubmitting = false;
 let resPhotos = [];         // [{file, url}]
+let resSet = null;          // set elegido de la galería {id, section, imageURL, price, time}
 
 function sortedServices() {
   return Object.entries(services).sort((a,b) => (a[1].order||0) - (b[1].order||0));
@@ -782,6 +828,7 @@ function populateResSvcSelect() {
 }
 
 function initReservar() {
+  resSet = null;
   resServicesList = [];
   resSelectedDate = null;
   resSelectedTime = null;
@@ -806,6 +853,14 @@ function initReservar() {
   clearResPhotos();
   resetConfirmBtn();
   renderResCal();
+  // Si viene desde «Me lo quiero hacer» en la galería, el set ya queda elegido
+  if(window._pendingSetId) {
+    const n = novedades[window._pendingSetId];
+    if(n) resSet = setParaReserva(window._pendingSetId, n);
+    window._pendingSetId = null;
+  }
+  renderResSet();
+  if(resSet) updateResTotals();
 }
 
 function toggleSvcPicker() {
@@ -918,8 +973,6 @@ function renderResServicesAdded() {
   const list = document.getElementById('res-services-added-list');
   if(!resServicesList.length) {
     wrap.style.display = 'none';
-    document.getElementById('res-total-summary').style.display = 'none';
-    document.getElementById('step-2').style.display = 'none';
     return;
   }
   wrap.style.display = 'block';
@@ -935,23 +988,35 @@ function renderResServicesAdded() {
 }
 
 function updateResTotals() {
-  resTotalTime = resServicesList.reduce((a,s) => a+s.time, 0);
-  resTotalPrice = resServicesList.reduce((a,s) => a + parseFloat(s.price) + s.extrasPrice, 0);
-  if(resServicesList.length) {
+  const svcTime  = resServicesList.reduce((a,s) => a+s.time, 0);
+  const svcPrice = resServicesList.reduce((a,s) => a + parseFloat(s.price) + s.extrasPrice, 0);
+  const setTime  = (resSet && resSet.time)  || 0;
+  const setPrice = (resSet && resSet.price) || 0;
+  resTotalTime  = svcTime + setTime;
+  resTotalPrice = svcPrice + setPrice;
+  if(resServicesList.length || resSet) {
     document.getElementById('res-total-summary').style.display = 'block';
-    document.getElementById('res-total-time').textContent = formatTime(resTotalTime);
-    document.getElementById('res-total-price').textContent = parseFloat(resTotalPrice).toFixed(2) + '€';
+    document.getElementById('res-total-time').textContent = resTotalTime ? formatTime(resTotalTime) : '—';
+    document.getElementById('res-total-price').textContent = resTotalPrice ? parseFloat(resTotalPrice).toFixed(2) + '€' : '—';
     const note = document.getElementById('res-price-note');
     note.style.display = 'block';
-    note.textContent = 'Tiempo y precio aproximados: se confirman en el salón según tu diseño. Los extras se calculan sobre las 10 uñas.';
-    document.getElementById('step-2').style.display = 'block';
+    if(resSet && !resTotalTime) {
+      note.textContent = 'Este set aún no tiene duración: elige también un servicio para calcular cuánto tarda.';
+    } else if(resSet) {
+      note.textContent = 'El precio del set es «desde». Tiempo y precio aproximados: se confirman en el salón según tu diseño.';
+    } else {
+      note.textContent = 'Tiempo y precio aproximados: se confirman en el salón según tu diseño. Los extras se calculan sobre las 10 uñas.';
+    }
+    document.getElementById('step-2').style.display = resTotalTime > 0 ? 'block' : 'none';
     resSelectedDate = null; resSelectedTime = null;
     document.getElementById('step-3').style.display = 'none';
     document.getElementById('step-4').style.display = 'none';
-    renderResCal();
+    if(resTotalTime > 0) renderResCal();
   } else {
     document.getElementById('res-total-summary').style.display = 'none';
     document.getElementById('step-2').style.display = 'none';
+    document.getElementById('step-3').style.display = 'none';
+    document.getElementById('step-4').style.display = 'none';
   }
 }
 
@@ -1074,7 +1139,11 @@ function selectResSlot(slot) {
 function renderConfirmSummary() {
   const d = new Date(resSelectedDate + 'T12:00:00');
   const dateLabel = d.toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long'});
-  const svcsHTML = resServicesList.map(s =>
+  const setHTML = resSet ? `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+      ${resSet.imageURL ? `<img src="${resSet.imageURL}" alt="" style="width:44px;height:56px;object-fit:cover;border-radius:8px;">` : ''}
+      <div style="font-size:0.85rem;font-weight:600;color:var(--text);">Set de ${resSet.section==='inspiracion'?'Inspírate ✨':'Mis sets 💖'}${resSet.price ? `<div style="font-weight:400;color:var(--rose-dim);font-size:0.78rem;">desde ${fmtPrecio(resSet.price)}</div>` : ''}</div>
+    </div>` : '';
+  const svcsHTML = setHTML + resServicesList.map(s =>
     '<div style="font-size:0.85rem;font-weight:600;color:var(--text);">'+s.svcName+(s.subs.length?' <span style="color:var(--rose-dim);font-weight:400;">+ '+s.subs.map(x => x.name).join(' + ')+'</span>':'')+'</div>'
   ).join('');
   document.getElementById('res-confirm-summary').innerHTML = `
@@ -1206,7 +1275,7 @@ function confirmarReserva() { finalizarReserva(false); }
 
 async function finalizarReserva(forceNew) {
   if(resSubmitting) return;
-  if(!resServicesList.length || !resSelectedDate || !resSelectedTime) { showToast('Completa todos los pasos'); return; }
+  if((!resServicesList.length && !resSet) || !resTotalTime || !resSelectedDate || !resSelectedTime) { showToast('Completa todos los pasos'); return; }
 
   // Datos de quien reserva
   const fromSession = !!currentUser && !resUseOther;
@@ -1272,7 +1341,9 @@ async function finalizarReserva(forceNew) {
     // 3) Guardar la cita
     setConfirmBtnLoading('Enviando...');
     const hasExtras = resServicesList.some(s => s.hasExtras);
-    const servicesText = resServicesList.map(s => s.svcName + (s.subs.length ? ' + ' + s.subs.map(x => x.name).join(' + ') : '')).join(' | ');
+    const servicesParts = resServicesList.map(s => s.svcName + (s.subs.length ? ' + ' + s.subs.map(x => x.name).join(' + ') : ''));
+    if(resSet) servicesParts.unshift('Set de ' + (resSet.section==='inspiracion' ? 'Inspírate' : 'Mis sets'));
+    const servicesText = servicesParts.join(' | ');
     const appt = {
       clientId: clientId || null,
       clientName: (name + ' ' + surname).trim(),
@@ -1282,7 +1353,7 @@ async function finalizarReserva(forceNew) {
       date: resSelectedDate,
       time: resSelectedTime,
       duration: resTotalTime,
-      serviceId: resServicesList[0].svcId,
+      serviceId: resServicesList.length ? resServicesList[0].svcId : '',
       services: servicesText,
       servicesList: resServicesList,
       hasExtras,
@@ -1293,6 +1364,13 @@ async function finalizarReserva(forceNew) {
       source: 'client_app',
       createdAt: new Date().toISOString()
     };
+    if(resSet) {
+      appt.setId = resSet.id;
+      appt.setSection = resSet.section;
+      appt.setImageURL = resSet.imageURL || '';
+      appt.setPrice = resSet.price || null;
+      appt.setTime = resSet.time || null;
+    }
     await apptRef.set(appt);
     apptSaved = true;
 
@@ -1351,6 +1429,7 @@ function renderCitas() {
         <span class="badge badge-rose">⏱ ${formatTime(a.duration)}</span>
       </div>
       ${a.notes ? `<div style="font-size:0.78rem;color:var(--text-light);margin-top:8px;font-style:italic;">"${a.notes}"</div>` : ''}
+      ${a.setImageURL ? `<div style="display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--cream);border-radius:10px;padding:8px;"><img src="${a.setImageURL}" alt="Set elegido" style="width:44px;height:56px;object-fit:cover;border-radius:8px;"><div style="font-size:0.78rem;color:var(--text);">Set elegido${a.setPrice ? `<div style="color:var(--rose-dim);">desde ${fmtPrecio(a.setPrice)}</div>` : ''}</div></div>` : ''}
       ${imgs.length ? `<div class="insp-row">${imgs.map(im => `<a href="${im.url}" target="_blank" rel="noopener"><img class="insp-thumb" src="${im.url}" alt="Inspiración"></a>`).join('')}</div>` : ''}
       ${canAddPhotos ? `
         <button class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="document.getElementById('cita-file-${id}').click()">📷 ${imgs.length ? 'Añadir más fotos' : 'Añadir fotos de inspiración'} (${MAX_PHOTOS-imgs.length} máx.)</button>
@@ -1472,26 +1551,141 @@ let novedades = {};
 db.ref('novedades').on('value', snap => {
   novedades = snap.val() || {};
   if(document.getElementById('tab-novedades').classList.contains('active')) renderNovedadesFeed();
+  renderResSet();
 });
+
+// ── GALERÍA ──
+function fmtPrecio(n) {
+  n = parseFloat(n);
+  if(isNaN(n)) return '';
+  return (Number.isInteger(n) ? String(n) : n.toFixed(2).replace('.', ',')) + ' €';
+}
+function setInfoText(n) {
+  const parts = [];
+  if(n.price) parts.push('desde ' + fmtPrecio(n.price));
+  if(n.time) parts.push(formatTime(n.time));
+  return parts.join(' · ');
+}
+// Lista de la sección ('sets' o 'inspiracion'), de la más nueva a la más antigua
+function setsDeSeccion(section) {
+  return Object.entries(novedades)
+    .filter(([,n]) => n.imageURL && ((n.section === 'inspiracion') === (section === 'inspiracion')))
+    .sort((a,b) => (b[1].createdAt||'').localeCompare(a[1].createdAt||''));
+}
+function setParaReserva(id, n) {
+  return { id, section: n.section === 'inspiracion' ? 'inspiracion' : 'sets', imageURL: n.imageURL || '', price: n.price || null, time: n.time || null };
+}
 
 function renderNovedadesFeed() {
   const el = document.getElementById('novedades-feed');
-  const list = Object.entries(novedades).sort((a,b) => b[1].createdAt.localeCompare(a[1].createdAt));
-  if(!list.length) {
+  const sets = setsDeSeccion('sets');
+  const insp = setsDeSeccion('inspiracion');
+  if(!sets.length && !insp.length) {
     el.innerHTML = `<div class="empty-state">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-      <h3>Sin novedades</h3><p>Pronto publicaremos tendencias y novedades</p></div>`;
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      <h3>Pronto, más sets</h3><p>Estamos preparando nuestra galería</p></div>`;
     return;
   }
-  el.innerHTML = list.map(([id, n]) => `
-    <div style="background:var(--white);border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(13,8,8,0.08);border:1px solid rgba(232,180,184,0.1);display:flex;flex-direction:column;">
-      ${n.imageURL ? `<img src="${n.imageURL}" alt="${n.title}" style="width:100%;aspect-ratio:4/5;object-fit:cover;display:block;" onerror="this.style.display='none'">` : ''}
-      <div style="padding:16px 18px 18px;flex:1;">
-        <div style="font-family:'Cormorant Garamond',serif;font-size:1.3rem;color:var(--text);font-weight:600;font-style:italic;margin-bottom:8px;line-height:1.3;">${n.title}</div>
-        <div style="font-size:0.85rem;color:var(--text-light);line-height:1.7;margin-bottom:10px;">${n.text}</div>
-        <div style="font-size:0.7rem;color:var(--rose-dim);letter-spacing:1px;text-transform:uppercase;">${new Date(n.createdAt).toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}</div>
-      </div>
-    </div>`).join('');
+  const grid = (list, section) => `<div class="gal-grid">${list.map(([id,n]) => `
+    <button class="gal-item" onclick="abrirVisor('${section}','${id}')">
+      <img src="${n.imageURL}" alt="" loading="lazy">
+      ${n.price ? `<span class="gal-price">desde ${fmtPrecio(n.price)}</span>` : ''}
+    </button>`).join('')}</div>`;
+  el.innerHTML =
+    (sets.length ? `<div class="gal-title">Mis sets 💖</div>${grid(sets,'sets')}` : '') +
+    (insp.length ? `<div class="gal-title">Inspírate ✨</div>${grid(insp,'inspiracion')}` : '');
+}
+
+// Visor: solo con flechas (sin deslizar)
+let galList = [];
+let galIndex = 0;
+function abrirVisor(section, id) {
+  galList = setsDeSeccion(section);
+  galIndex = Math.max(0, galList.findIndex(([i]) => i === id));
+  renderVisor();
+  document.getElementById('viewer').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function renderVisor() {
+  if(!galList.length) return;
+  const [, n] = galList[galIndex];
+  document.getElementById('viewer-img').src = n.imageURL;
+  document.getElementById('viewer-info').textContent = setInfoText(n);
+  document.getElementById('viewer-count').textContent = (galIndex+1) + ' / ' + galList.length;
+  document.getElementById('viewer-prev').disabled = galIndex === 0;
+  document.getElementById('viewer-next').disabled = galIndex === galList.length - 1;
+}
+function visorMover(d) {
+  galIndex = Math.min(Math.max(galIndex + d, 0), galList.length - 1);
+  renderVisor();
+}
+function cerrarVisor() {
+  document.getElementById('viewer').classList.remove('open');
+  document.body.style.overflow = '';
+}
+function reservarConSet() {
+  if(!galList.length) return;
+  window._pendingSetId = galList[galIndex][0];
+  cerrarVisor();
+  switchTab('reservar', document.querySelectorAll('.nav-btn')[2]);
+}
+document.addEventListener('keydown', e => {
+  if(!document.getElementById('viewer').classList.contains('open')) return;
+  if(e.key === 'ArrowLeft') visorMover(-1);
+  if(e.key === 'ArrowRight') visorMover(1);
+  if(e.key === 'Escape') cerrarVisor();
+});
+
+// Elegir un set dentro de la reserva
+function abrirSelectorSet() {
+  const sets = setsDeSeccion('sets');
+  const insp = setsDeSeccion('inspiracion');
+  const body = document.getElementById('set-picker-body');
+  if(!sets.length && !insp.length) {
+    body.innerHTML = '<p style="font-size:0.85rem;color:var(--text-light);text-align:center;padding:24px 20px;">Aún no hay sets en la galería.</p>';
+  } else {
+    const grid = list => `<div class="gal-grid">${list.map(([id,n]) => `
+      <button class="gal-item" onclick="elegirSet('${id}')">
+        <img src="${n.imageURL}" alt="" loading="lazy">
+        ${n.price ? `<span class="gal-price">desde ${fmtPrecio(n.price)}</span>` : ''}
+      </button>`).join('')}</div>`;
+    body.innerHTML =
+      (sets.length ? `<div class="gal-title">Mis sets 💖</div>${grid(sets)}` : '') +
+      (insp.length ? `<div class="gal-title">Inspírate ✨</div>${grid(insp)}` : '');
+  }
+  document.getElementById('set-picker').style.display = 'flex';
+}
+function cerrarSelectorSet() { document.getElementById('set-picker').style.display = 'none'; }
+function elegirSet(id) {
+  const n = novedades[id];
+  if(!n) return;
+  resSet = setParaReserva(id, n);
+  cerrarSelectorSet();
+  renderResSet();
+  updateResTotals();
+}
+function quitarSet() {
+  resSet = null;
+  renderResSet();
+  updateResTotals();
+}
+function renderResSet() {
+  const box = document.getElementById('res-set-selected');
+  const btn = document.getElementById('res-set-btn');
+  if(!box || !btn) return;
+  if(!resSet) { box.style.display = 'none'; box.innerHTML = ''; btn.style.display = 'block'; return; }
+  box.style.display = 'flex';
+  btn.style.display = 'none';
+  box.innerHTML = `
+    ${resSet.imageURL ? `<img src="${resSet.imageURL}" alt="" style="width:56px;height:70px;object-fit:cover;border-radius:8px;flex-shrink:0;">` : ''}
+    <div style="flex:1;min-width:0;">
+      <div style="font-size:0.7rem;font-weight:700;color:var(--rose-dim);text-transform:uppercase;letter-spacing:1px;">${resSet.section==='inspiracion' ? 'Inspírate ✨' : 'Mis sets 💖'}</div>
+      <div style="font-size:0.85rem;color:var(--text);margin-top:2px;">${setInfoText(resSet) || 'Set elegido'}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px;">
+      <button onclick="abrirSelectorSet()" style="background:none;border:1.5px solid rgba(196,135,141,0.3);border-radius:20px;padding:5px 12px;font-family:'Jost',sans-serif;font-size:0.7rem;color:var(--rose-dim);cursor:pointer;">Cambiar</button>
+      <button onclick="quitarSet()" style="background:none;border:none;font-family:'Jost',sans-serif;font-size:0.7rem;color:var(--text-light);cursor:pointer;">Quitar</button>
+    </div>`;
 }
 
 // switchTab actualizado para novedades
