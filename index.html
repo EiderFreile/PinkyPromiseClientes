@@ -240,7 +240,7 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 .viewer-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,0.2); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .viewer-arrow:disabled { opacity: 0.25; cursor: default; }
 .viewer-prev { left: 6px; } .viewer-next { right: 6px; }
-.viewer-close { position: absolute; top: 14px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(255,255,255,0.15); color: #fff; font-size: 1.1rem; cursor: pointer; }
+.viewer-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: 16px; z-index: 5; width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.9); background: #e8738f; color: #fff; font-size: 1.3rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent; }
 
 /* ── RESERVA: DATOS Y FOTOS ── */
 .res-type-btn {
@@ -352,7 +352,7 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 
 <!-- VISOR DE LA GALERÍA -->
 <div id="viewer" onclick="if(event.target===this)cerrarVisor()">
-  <button class="viewer-close" onclick="cerrarVisor()">✕</button>
+  <button class="viewer-close" onclick="cerrarVisor()" aria-label="Cerrar">✕</button>
   <div class="viewer-stage">
     <button class="viewer-arrow viewer-prev" id="viewer-prev" onclick="visorMover(-1)">‹</button>
     <img id="viewer-img" class="viewer-img" alt="">
