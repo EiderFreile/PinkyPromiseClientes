@@ -224,6 +224,10 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 .sub-price { width: 84px; text-align: right; font-size: 0.75rem; color: var(--rose-dim); font-weight: 600; flex-shrink: 0; }
 
 /* ── GALERÍA ── */
+.gal-tabs { display: flex; gap: 8px; padding: 4px 16px 14px; }
+.gal-tab { flex: 1; padding: 11px 8px; border-radius: 24px; border: 1.5px solid var(--cream-dark); background: var(--white); font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--text); cursor: pointer; transition: all 0.2s; }
+.gal-tab.active { background: var(--rose); border-color: var(--rose); color: var(--black); font-weight: 700; }
+.gal-more { display: block; margin: 6px auto 0; padding: 11px 26px; border-radius: 24px; border: 1.5px solid var(--rose-dim); background: transparent; font-family: 'Jost', sans-serif; font-size: 0.82rem; color: var(--rose-dim); cursor: pointer; }
 .gal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-style: italic; color: var(--text); margin: 10px 16px 10px; }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 0 16px 10px; }
 .gal-item { position: relative; aspect-ratio: 4/5; border-radius: 12px; overflow: hidden; background: var(--cream); cursor: pointer; border: none; padding: 0; display: block; width: 100%; }
@@ -1576,6 +1580,19 @@ function setParaReserva(id, n) {
   return { id, section: n.section === 'inspiracion' ? 'inspiracion' : 'sets', imageURL: n.imageURL || '', price: n.price || null, time: n.time || null };
 }
 
+// Una sola sección a la vez (Mis sets / Inspírate), con «Ver más» cada 12 fotos
+const GAL_PASO = 12;
+let galSection = 'sets';
+let galLimit = { sets: GAL_PASO, inspiracion: GAL_PASO };
+function pestanasGaleria(active, fn) {
+  return `<div class="gal-tabs">
+    <button class="gal-tab${active==='sets'?' active':''}" onclick="${fn}('sets')">Mis sets 💖</button>
+    <button class="gal-tab${active==='inspiracion'?' active':''}" onclick="${fn}('inspiracion')">Inspírate ✨</button>
+  </div>`;
+}
+function elegirSeccionGaleria(sec) { galSection = sec; renderNovedadesFeed(); }
+function galeriaVerMas(sec) { galLimit[sec] += GAL_PASO; renderNovedadesFeed(); }
+
 function renderNovedadesFeed() {
   const el = document.getElementById('novedades-feed');
   const sets = setsDeSeccion('sets');
@@ -1586,14 +1603,19 @@ function renderNovedadesFeed() {
       <h3>Pronto, más sets</h3><p>Estamos preparando nuestra galería</p></div>`;
     return;
   }
-  const grid = (list, section) => `<div class="gal-grid">${list.map(([id,n]) => `
-    <button class="gal-item" onclick="abrirVisor('${section}','${id}')">
-      <img src="${n.imageURL}" alt="" loading="lazy">
-      ${n.price ? `<span class="gal-price">desde ${fmtPrecio(n.price)}</span>` : ''}
-    </button>`).join('')}</div>`;
+  // si una sección está vacía, se enseña la otra
+  if(galSection === 'sets' && !sets.length) galSection = 'inspiracion';
+  if(galSection === 'inspiracion' && !insp.length) galSection = 'sets';
+  const list = galSection === 'inspiracion' ? insp : sets;
+  const shown = list.slice(0, galLimit[galSection]);
   el.innerHTML =
-    (sets.length ? `<div class="gal-title">Mis sets 💖</div>${grid(sets,'sets')}` : '') +
-    (insp.length ? `<div class="gal-title">Inspírate ✨</div>${grid(insp,'inspiracion')}` : '');
+    (sets.length && insp.length ? pestanasGaleria(galSection, 'elegirSeccionGaleria') : '') +
+    `<div class="gal-grid">${shown.map(([id,n]) => `
+      <button class="gal-item" onclick="abrirVisor('${galSection}','${id}')">
+        <img src="${n.imageURL}" alt="" loading="lazy">
+        ${n.price ? `<span class="gal-price">desde ${fmtPrecio(n.price)}</span>` : ''}
+      </button>`).join('')}</div>` +
+    (list.length > shown.length ? `<button class="gal-more" onclick="galeriaVerMas('${galSection}')">Ver más</button>` : '');
 }
 
 // Visor: solo con flechas (sin deslizar)
@@ -1636,24 +1658,36 @@ document.addEventListener('keydown', e => {
   if(e.key === 'Escape') cerrarVisor();
 });
 
-// Elegir un set dentro de la reserva
+// Elegir un set dentro de la reserva (también una sola sección a la vez)
+let pickSection = 'sets';
+let pickLimit = { sets: GAL_PASO, inspiracion: GAL_PASO };
 function abrirSelectorSet() {
+  pickLimit = { sets: GAL_PASO, inspiracion: GAL_PASO };
+  renderSelectorSet();
+  document.getElementById('set-picker').style.display = 'flex';
+}
+function elegirSeccionSelector(sec) { pickSection = sec; renderSelectorSet(); }
+function selectorVerMas(sec) { pickLimit[sec] += GAL_PASO; renderSelectorSet(); }
+function renderSelectorSet() {
   const sets = setsDeSeccion('sets');
   const insp = setsDeSeccion('inspiracion');
   const body = document.getElementById('set-picker-body');
   if(!sets.length && !insp.length) {
     body.innerHTML = '<p style="font-size:0.85rem;color:var(--text-light);text-align:center;padding:24px 20px;">Aún no hay sets en la galería.</p>';
-  } else {
-    const grid = list => `<div class="gal-grid">${list.map(([id,n]) => `
+    return;
+  }
+  if(pickSection === 'sets' && !sets.length) pickSection = 'inspiracion';
+  if(pickSection === 'inspiracion' && !insp.length) pickSection = 'sets';
+  const list = pickSection === 'inspiracion' ? insp : sets;
+  const shown = list.slice(0, pickLimit[pickSection]);
+  body.innerHTML =
+    (sets.length && insp.length ? pestanasGaleria(pickSection, 'elegirSeccionSelector') : '') +
+    `<div class="gal-grid">${shown.map(([id,n]) => `
       <button class="gal-item" onclick="elegirSet('${id}')">
         <img src="${n.imageURL}" alt="" loading="lazy">
         ${n.price ? `<span class="gal-price">desde ${fmtPrecio(n.price)}</span>` : ''}
-      </button>`).join('')}</div>`;
-    body.innerHTML =
-      (sets.length ? `<div class="gal-title">Mis sets 💖</div>${grid(sets)}` : '') +
-      (insp.length ? `<div class="gal-title">Inspírate ✨</div>${grid(insp)}` : '');
-  }
-  document.getElementById('set-picker').style.display = 'flex';
+      </button>`).join('')}</div>` +
+    (list.length > shown.length ? `<button class="gal-more" onclick="selectorVerMas('${pickSection}')">Ver más</button>` : '');
 }
 function cerrarSelectorSet() { document.getElementById('set-picker').style.display = 'none'; }
 function elegirSet(id) {
