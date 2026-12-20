@@ -802,7 +802,7 @@ function renderServicios() {
         <span class="sub-name">+ ${ss.name}</span>
         <span class="sub-time">+${formatTime(ss.time)}</span>
         <span class="sub-price">+${parseFloat(ss.price).toFixed(2)}€/uña</span>
-      </div>`).join('') : '';
+      </div>${ss.description?`<div style="font-size:0.72rem;color:var(--text-light);font-style:italic;padding:0 4px 6px 14px;">${escH(ss.description)}</div>`:''}`).join('') : '';
     return `<div class="service-item">
       <div class="service-header">
         <div class="service-name">${s.name}</div>
@@ -924,6 +924,7 @@ function selectResSvc(svcId) {
           <input type="checkbox" id="res-cursub-${i}" style="accent-color:var(--rose-dim);width:16px;height:16px;flex-shrink:0;">
           <div style="flex:1;">
             <div style="font-weight:600;font-size:0.85rem;">${ss.name}</div>
+            ${ss.description?`<div style="font-size:0.74rem;color:var(--text-light);font-style:italic;margin-bottom:2px;">${escH(ss.description)}</div>`:''}
             <div style="font-size:0.75rem;color:var(--text-light);">+${formatTime(ss.time)} · +${(parseFloat(ss.price)*NAILS_DEFAULT).toFixed(2)}€ (en las 10 uñas)</div>
           </div>
         </label>`).join('');
@@ -1534,6 +1535,7 @@ function cancelarCita(id) {
 
 // ── UTILS ──
 // 75 → "1h 15min" · 30 → "30min" · 120 → "2h"
+function escH(t){return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function formatTime(min) {
   min = parseInt(min) || 0;
   if(!min) return '0min';
