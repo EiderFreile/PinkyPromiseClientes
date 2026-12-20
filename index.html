@@ -1440,6 +1440,13 @@ function renderCitas() {
         <span class="badge badge-rose">⏱ ${formatTime(a.duration)}</span>
       </div>
       ${a.notes ? `<div style="font-size:0.78rem;color:var(--text-light);margin-top:8px;font-style:italic;">"${a.notes}"</div>` : ''}
+      ${a.changeAgreed && a.originalDate && a.status==='confirmed' && isFuture ? `
+        <div style="background:rgba(201,168,76,0.12);border-radius:10px;padding:12px;margin-top:12px;border-left:3px solid var(--gold-dim);">
+          <div style="font-size:0.82rem;font-weight:700;color:var(--gold-dim);margin-bottom:6px;">✏️ Tu cita se ha modificado</div>
+          <div style="font-size:0.78rem;color:var(--text-light);text-decoration:line-through;">Antes: ${new Date(a.originalDate+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})} · ${a.originalTime}h</div>
+          <div style="font-size:0.85rem;color:var(--text);font-weight:600;margin-top:2px;">Ahora: ${new Date(a.date+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})} · ${a.time}h</div>
+          ${(a.originalServices||'')!==(a.services||'') ? `<div style="font-size:0.78rem;color:var(--text);margin-top:4px;">Servicios: ${a.services||'—'}</div>` : ''}
+        </div>` : ''}
       ${a.setImageURL ? `<div style="display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--cream);border-radius:10px;padding:8px;"><img src="${a.setImageURL}" alt="Set elegido" style="width:44px;height:56px;object-fit:cover;border-radius:8px;"><div style="font-size:0.78rem;color:var(--text);">Set elegido${a.setPrice ? `<div style="color:var(--rose-dim);">desde ${fmtPrecio(a.setPrice)}</div>` : ''}</div></div>` : ''}
       ${imgs.length ? `<div class="insp-row">${imgs.map(im => `<a href="${im.url}" target="_blank" rel="noopener"><img class="insp-thumb" src="${im.url}" alt="Inspiración"></a>`).join('')}</div>` : ''}
       ${canAddPhotos ? `
