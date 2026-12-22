@@ -227,6 +227,9 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 .gal-tabs { display: flex; gap: 8px; padding: 4px 16px 14px; }
 .gal-tab { flex: 1; padding: 11px 8px; border-radius: 24px; border: 1.5px solid var(--cream-dark); background: var(--white); font-family: 'Jost', sans-serif; font-size: 0.85rem; color: var(--text); cursor: pointer; transition: all 0.2s; }
 .gal-tab.active { background: var(--rose); border-color: var(--rose); color: var(--black); font-weight: 700; }
+.gal-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 16px 12px; -webkit-overflow-scrolling: touch; }
+.gal-chip { flex-shrink: 0; border: 1.5px solid rgba(196,135,141,0.3); background: var(--white); color: var(--rose-dim); border-radius: 20px; padding: 6px 13px; font-family: 'Jost',sans-serif; font-size: 0.74rem; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.gal-chip.active { background: var(--rose); border-color: var(--rose); color: #fff; }
 .gal-more { display: block; margin: 6px auto 0; padding: 11px 26px; border-radius: 24px; border: 1.5px solid var(--rose-dim); background: transparent; font-family: 'Jost', sans-serif; font-size: 0.82rem; color: var(--rose-dim); cursor: pointer; }
 .gal-title { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; font-style: italic; color: var(--text); margin: 10px 16px 10px; }
 .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; padding: 0 16px 10px; }
@@ -359,6 +362,7 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
     <button class="viewer-arrow viewer-next" id="viewer-next" onclick="visorMover(1)">›</button>
   </div>
   <div id="viewer-info" style="color:#fff;font-family:'Jost',sans-serif;font-size:1rem;font-weight:600;margin-top:16px;text-align:center;min-height:1.4em;"></div>
+  <div id="viewer-inc" style="color:rgba(255,255,255,0.85);font-family:'Jost',sans-serif;font-size:0.8rem;margin-top:6px;text-align:center;max-width:420px;line-height:1.4;"></div>
   <div id="viewer-count" style="color:rgba(255,255,255,0.5);font-family:'Jost',sans-serif;font-size:0.72rem;margin-top:4px;letter-spacing:1px;"></div>
   <button class="btn btn-rose" style="margin-top:16px;padding:14px 26px;" onclick="reservarConSet()">💅 Me lo quiero hacer</button>
 </div>
@@ -1382,6 +1386,7 @@ async function finalizarReserva(forceNew) {
       appt.setImageURL = resSet.imageURL || '';
       appt.setPrice = resSet.price || null;
       appt.setTime = resSet.time || null;
+      if(resSet.includes && resSet.includes.length) appt.setIncludes = resSet.includes;
     }
     await apptRef.set(appt);
     apptSaved = true;
@@ -1448,7 +1453,7 @@ function renderCitas() {
           <div style="font-size:0.85rem;color:var(--text);font-weight:600;margin-top:2px;">Ahora: ${new Date(a.date+'T12:00:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})} · ${a.time}h</div>
           ${(a.originalServices||'')!==(a.services||'') ? `<div style="font-size:0.78rem;color:var(--text);margin-top:4px;">Servicios: ${a.services||'—'}</div>` : ''}
         </div>` : ''}
-      ${a.setImageURL ? `<div style="display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--cream);border-radius:10px;padding:8px;"><img src="${a.setImageURL}" alt="Set elegido" style="width:44px;height:56px;object-fit:cover;border-radius:8px;"><div style="font-size:0.78rem;color:var(--text);">Set elegido${a.setPrice ? `<div style="color:var(--rose-dim);">desde ${fmtPrecio(a.setPrice)}</div>` : ''}</div></div>` : ''}
+      ${a.setImageURL ? `<div style="display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--cream);border-radius:10px;padding:8px;"><img src="${a.setImageURL}" alt="Set elegido" style="width:44px;height:56px;object-fit:cover;border-radius:8px;"><div style="font-size:0.78rem;color:var(--text);">Set elegido${a.setPrice ? `<div style="color:var(--rose-dim);">desde ${fmtPrecio(a.setPrice)}</div>` : ''}${a.setIncludes && a.setIncludes.length ? `<div style="font-size:0.72rem;color:var(--text-light);margin-top:2px;">Incluye: ${a.setIncludes.map(escH).join(' · ')}</div>` : ''}</div></div>` : ''}
       ${imgs.length ? `<div class="insp-row">${imgs.map(im => `<a href="${im.url}" target="_blank" rel="noopener"><img class="insp-thumb" src="${im.url}" alt="Inspiración"></a>`).join('')}</div>` : ''}
       ${canAddPhotos ? `
         <button class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="document.getElementById('cita-file-${id}').click()">📷 ${imgs.length ? 'Añadir más fotos' : 'Añadir fotos de inspiración'} (${MAX_PHOTOS-imgs.length} máx.)</button>
@@ -1587,13 +1592,48 @@ function setInfoText(n) {
   return parts.join(' · ');
 }
 // Lista de la sección ('sets' o 'inspiracion'), de la más nueva a la más antigua
+// Qué incluye cada set: 's:ID' (servicio) y 'u:ID:nombre' (subservicio)
+function incLabel(key) {
+  const k = String(key);
+  if(k.startsWith('s:')) { const sv = services[k.slice(2)]; return sv ? sv.name : null; }
+  if(k.startsWith('u:')) {
+    const r = k.slice(2), i = r.indexOf(':'); if(i < 0) return null;
+    const sv = services[r.slice(0,i)]; if(!sv) return null;
+    const ss = (sv.subservices||[]).find(x => x.name === r.slice(i+1));
+    return ss ? ss.name : null;
+  }
+  return null;
+}
+function incLabels(keys) { return (keys||[]).map(incLabel).filter(Boolean); }
+const encKey = k => encodeURIComponent(k).replace(/'/g, '%27');
+let galFilt = { sets: '', inspiracion: '' };
+let pickFilt = { sets: '', inspiracion: '' };
+function filtrarLista(list, filtro) {
+  if(!filtro) return list;
+  return list.filter(([,n]) => (n.includes||[]).includes(filtro));
+}
+function chipsFiltro(list, active, fn, sec) {
+  const used = new Set();
+  list.forEach(([,n]) => (n.includes||[]).forEach(k => { if(incLabel(k)) used.add(k); }));
+  if(!used.size) return '';
+  const order = [];
+  Object.entries(services).sort((a,b)=>(a[1].order||0)-(b[1].order||0)).forEach(([id,sv]) => {
+    if(used.has('s:'+id)) order.push('s:'+id);
+    (sv.subservices||[]).forEach(ss => { if(used.has('u:'+id+':'+ss.name)) order.push('u:'+id+':'+ss.name); });
+  });
+  return '<div class="gal-chips"><button class="gal-chip'+(active?'':' active')+'" onclick="'+fn+'(\''+sec+'\',\'\')">Todos</button>'
+    + order.map(k => '<button class="gal-chip'+(active===k?' active':'')+'" onclick="'+fn+'(\''+sec+'\',decodeURIComponent(\''+encKey(k)+'\'))">'+escH(incLabel(k))+'</button>').join('')
+    + '</div>';
+}
+function filtrarGaleria(sec, k) { galFilt[sec] = k; galLimit[sec] = GAL_PASO; renderNovedadesFeed(); }
+function filtrarSelector(sec, k) { pickFilt[sec] = k; pickLimit[sec] = GAL_PASO; renderSelectorSet(); }
 function setsDeSeccion(section) {
   return Object.entries(novedades)
     .filter(([,n]) => n.imageURL && ((n.section === 'inspiracion') === (section === 'inspiracion')))
     .sort((a,b) => (b[1].createdAt||'').localeCompare(a[1].createdAt||''));
 }
 function setParaReserva(id, n) {
-  return { id, section: n.section === 'inspiracion' ? 'inspiracion' : 'sets', imageURL: n.imageURL || '', price: n.price || null, time: n.time || null };
+  return { id, section: n.section === 'inspiracion' ? 'inspiracion' : 'sets', imageURL: n.imageURL || '', price: n.price || null, time: n.time || null, includes: incLabels(n.includes) };
 }
 
 // Una sola sección a la vez (Mis sets / Inspírate), con «Ver más» cada 12 fotos
@@ -1622,10 +1662,13 @@ function renderNovedadesFeed() {
   // si una sección está vacía, se enseña la otra
   if(galSection === 'sets' && !sets.length) galSection = 'inspiracion';
   if(galSection === 'inspiracion' && !insp.length) galSection = 'sets';
-  const list = galSection === 'inspiracion' ? insp : sets;
+  const base = galSection === 'inspiracion' ? insp : sets;
+  if(galFilt[galSection] && !base.some(([,n]) => (n.includes||[]).includes(galFilt[galSection]))) galFilt[galSection] = '';
+  const list = filtrarLista(base, galFilt[galSection]);
   const shown = list.slice(0, galLimit[galSection]);
   el.innerHTML =
     (sets.length && insp.length ? pestanasGaleria(galSection, 'elegirSeccionGaleria') : '') +
+    chipsFiltro(base, galFilt[galSection], 'filtrarGaleria', galSection) +
     `<div class="gal-grid">${shown.map(([id,n]) => `
       <button class="gal-item" onclick="abrirVisor('${galSection}','${id}')">
         <img src="${n.imageURL}" alt="" loading="lazy">
@@ -1638,7 +1681,7 @@ function renderNovedadesFeed() {
 let galList = [];
 let galIndex = 0;
 function abrirVisor(section, id) {
-  galList = setsDeSeccion(section);
+  galList = filtrarLista(setsDeSeccion(section), galFilt[section]);
   galIndex = Math.max(0, galList.findIndex(([i]) => i === id));
   renderVisor();
   document.getElementById('viewer').classList.add('open');
@@ -1649,6 +1692,8 @@ function renderVisor() {
   const [, n] = galList[galIndex];
   document.getElementById('viewer-img').src = n.imageURL;
   document.getElementById('viewer-info').textContent = setInfoText(n);
+  const inc = incLabels(n.includes);
+  document.getElementById('viewer-inc').textContent = inc.join(' · ');
   document.getElementById('viewer-count').textContent = (galIndex+1) + ' / ' + galList.length;
   document.getElementById('viewer-prev').disabled = galIndex === 0;
   document.getElementById('viewer-next').disabled = galIndex === galList.length - 1;
@@ -1694,10 +1739,13 @@ function renderSelectorSet() {
   }
   if(pickSection === 'sets' && !sets.length) pickSection = 'inspiracion';
   if(pickSection === 'inspiracion' && !insp.length) pickSection = 'sets';
-  const list = pickSection === 'inspiracion' ? insp : sets;
+  const base = pickSection === 'inspiracion' ? insp : sets;
+  if(pickFilt[pickSection] && !base.some(([,n]) => (n.includes||[]).includes(pickFilt[pickSection]))) pickFilt[pickSection] = '';
+  const list = filtrarLista(base, pickFilt[pickSection]);
   const shown = list.slice(0, pickLimit[pickSection]);
   body.innerHTML =
     (sets.length && insp.length ? pestanasGaleria(pickSection, 'elegirSeccionSelector') : '') +
+    chipsFiltro(base, pickFilt[pickSection], 'filtrarSelector', pickSection) +
     `<div class="gal-grid">${shown.map(([id,n]) => `
       <button class="gal-item" onclick="elegirSet('${id}')">
         <img src="${n.imageURL}" alt="" loading="lazy">
@@ -1731,6 +1779,7 @@ function renderResSet() {
     <div style="flex:1;min-width:0;">
       <div style="font-size:0.7rem;font-weight:700;color:var(--rose-dim);text-transform:uppercase;letter-spacing:1px;">${resSet.section==='inspiracion' ? 'Inspírate ✨' : 'Mis sets 💖'}</div>
       <div style="font-size:0.85rem;color:var(--text);margin-top:2px;">${setInfoText(resSet) || 'Set elegido'}</div>
+      ${resSet.includes && resSet.includes.length ? `<div style="font-size:0.74rem;color:var(--text-light);margin-top:3px;line-height:1.35;">Incluye: ${resSet.includes.map(escH).join(' · ')}</div>` : ''}
     </div>
     <div style="display:flex;flex-direction:column;gap:6px;">
       <button onclick="abrirSelectorSet()" style="background:none;border:1.5px solid rgba(196,135,141,0.3);border-radius:20px;padding:5px 12px;font-family:'Jost',sans-serif;font-size:0.7rem;color:var(--rose-dim);cursor:pointer;">Cambiar</button>
