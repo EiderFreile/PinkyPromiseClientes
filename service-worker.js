@@ -1,4 +1,4 @@
-const CACHE = 'pinky-clientes-v11';
+const CACHE = 'pinky-clientes-v12';
 const ASSETS = [
   '/PinkyPromiseClientes/',
   '/PinkyPromiseClientes/index.html',

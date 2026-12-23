@@ -1087,6 +1087,7 @@ function calChangeMonth(dir) {
 function selectResDate(dateStr) {
   resSelectedDate = dateStr;
   resSelectedTime = null;
+  resVerOtras = false;
   renderResCal();
   renderResSlots(dateStr);
   document.getElementById('step-3').style.display = 'block';
@@ -1109,41 +1110,88 @@ function getDaySchedule(dateStr) {
   };
 }
 
+// ── MOTOR DE HORARIOS INTELIGENTE ──
+// Cada 15 min se calcula cómo quedaría la jornada si la clienta reservara ahí.
+const PASO_HORAS = 15;
+const TOLERANCIA_NIVEL = { flexible: 40, medio: 8, estricto: 3 };
+const ESTADOS_LIBRES = ['cancelled', 'cancelled_by_client', 'rejected'];
+function calcularHoras(dateStr, dur, ahoraMin) {
+  const sch = getDaySchedule(dateStr);
+  const ini = timeToMin(sch.start), fin = timeToMin(sch.end);
+  const prep = parseInt(availability.gap || 0);
+  const fillMin = parseInt(availability.fillMin || 60);
+  const nivel = TOLERANCIA_NIVEL[availability.optLevel] !== undefined ? availability.optLevel : 'medio';
+  const dow = new Date(dateStr + 'T12:00:00').getDay();
+  const dayCfg = (availability.days && availability.days[dow]) || {};
+  // Bloqueos: citas (con su margen de preparación) y descansos
+  const bloqueos = [];
+  Object.values(dayCfg.breaks || {}).forEach(br => {
+    const bs = timeToMin(br.start), be = timeToMin(br.end);
+    if(be > bs) bloqueos.push({ s: bs, e: be, tipo: 'borde' });
+  });
+  Object.values(appointments).forEach(a => {
+    if(a.date !== dateStr || ESTADOS_LIBRES.includes(a.status) || !a.time) return;
+    const as = timeToMin(a.time), ae = as + parseInt(a.duration || 60);
+    bloqueos.push({ s: as - prep, e: ae + prep, tipo: 'cita' });
+  });
+  // Servicio más corto que tienes: un hueco donde cabe se considera aprovechable
+  const duraciones = Object.values(services || {}).map(sv => parseInt(sv.time)).filter(t => t >= PASO_HORAS);
+  const durMin = duraciones.length ? Math.min(...duraciones) : 0;
+  const aprovechable = g => g >= fillMin || (durMin > 0 && g >= durMin);
+  const lado = (g, tipo) => {
+    if(g === 0) return tipo === 'cita' ? 10 : 8;
+    if(aprovechable(g)) return tipo === 'borde' ? -2 : -1;
+    return tipo === 'borde' ? -28 : -20;
+  };
+  const cand = [];
+  const primero = Math.ceil(ini / PASO_HORAS) * PASO_HORAS;
+  for(let t = primero; t + dur <= fin; t += PASO_HORAS) {
+    if(ahoraMin !== null && t <= ahoraMin) continue;
+    const e = t + dur;
+    if(bloqueos.some(b => t < b.e && e > b.s)) continue;
+    let prevEnd = ini, prevTipo = 'borde', nextStart = fin, nextTipo = 'borde';
+    bloqueos.forEach(b => {
+      if(b.e <= t && b.e >= prevEnd) { if(b.e > prevEnd || b.tipo === 'cita') { prevEnd = b.e; prevTipo = b.tipo; } }
+      if(b.s >= e && b.s <= nextStart) { if(b.s < nextStart || b.tipo === 'cita') { nextStart = b.s; nextTipo = b.tipo; } }
+    });
+    const score = lado(t - prevEnd, prevTipo) + lado(nextStart - e, nextTipo);
+    cand.push({ t, score });
+  }
+  if(!cand.length) return { recomendadas: [], otras: [] };
+  const mejor = Math.max(...cand.map(c => c.score));
+  const umbral = mejor - TOLERANCIA_NIVEL[nivel];
+  let rec = cand.filter(c => c.score >= umbral);
+  if(rec.length < 3) {
+    rec = cand.slice().sort((a, b) => b.score - a.score || a.t - b.t).slice(0, 3);
+  }
+  const recSet = new Set(rec.map(c => c.t));
+  return {
+    recomendadas: cand.filter(c => recSet.has(c.t)).map(c => minToTime(c.t)),
+    otras: cand.filter(c => !recSet.has(c.t)).map(c => minToTime(c.t))
+  };
+}
+
+let resVerOtras = false;
+function toggleOtrasHoras() { resVerOtras = !resVerOtras; renderResSlots(resSelectedDate); }
 function renderResSlots(dateStr) {
   const grid = document.getElementById('res-slots-grid');
-  const schedule = getDaySchedule(dateStr);
-  const start = timeToMin(schedule.start);
-  const end   = timeToMin(schedule.end);
-  const gap   = parseInt(availability.gap || 0);
-  const dur   = resTotalTime || 60;
-  const slots = [];
-  for(let t = start; t + dur <= end; t += 30) {
-    slots.push(minToTime(t));
-  }
-  if(!slots.length) {
+  const dur = resTotalTime || 60;
+  const ahora = new Date();
+  const hoyStr = ahora.getFullYear() + '-' + String(ahora.getMonth()+1).padStart(2,'0') + '-' + String(ahora.getDate()).padStart(2,'0');
+  const r = calcularHoras(dateStr, dur, dateStr === hoyStr ? ahora.getHours()*60 + ahora.getMinutes() : null);
+  if(!r.recomendadas.length && !r.otras.length) {
     grid.innerHTML = '<p style="font-size:0.82rem;color:var(--text-light);grid-column:1/-1;text-align:center;padding:16px 0;">Sin huecos disponibles este día</p>';
     return;
   }
-  grid.innerHTML = slots.map(slot => {
-    const isOccupied = checkSlotOccupied(dateStr, slot, dur, gap);
-    if(isOccupied) return '';
-    const isSelected = slot === resSelectedTime;
-    return `<button class="slot-btn${isSelected?' selected':''}" onclick="selectResSlot('${slot}')">${slot}</button>`;
-  }).filter(Boolean).join('');
-  if(!grid.innerHTML) {
-    grid.innerHTML = '<p style="font-size:0.82rem;color:var(--text-light);grid-column:1/-1;text-align:center;padding:16px 0;">Sin huecos disponibles este día</p>';
-  }
-}
-
-function checkSlotOccupied(date, time, dur, gap) {
-  const start = timeToMin(time);
-  const end = start + dur;
-  return Object.values(appointments).some(a => {
-    if(a.date !== date || a.status === 'cancelled') return false;
-    const aStart = timeToMin(a.time);
-    const aEnd = aStart + parseInt(a.duration||60);
-    return start < aEnd + gap && end + gap > aStart;
-  });
+  if(resSelectedTime && r.otras.includes(resSelectedTime)) resVerOtras = true;
+  const btn = slot => `<button class="slot-btn${slot===resSelectedTime?' selected':''}" onclick="selectResSlot('${slot}')">${slot}</button>`;
+  const tit = txt => `<div style="grid-column:1/-1;font-size:0.7rem;font-weight:700;color:var(--rose-dim);text-transform:uppercase;letter-spacing:1px;margin-top:4px;">${txt}</div>`;
+  grid.innerHTML =
+    tit('✨ Horarios recomendados') + r.recomendadas.map(btn).join('') +
+    (r.otras.length
+      ? `<button class="gal-more" style="grid-column:1/-1;margin:6px auto 2px;" onclick="toggleOtrasHoras()">${resVerOtras ? 'Ocultar otros horarios' : 'Ver otros horarios (' + r.otras.length + ')'}</button>` +
+        (resVerOtras ? r.otras.map(btn).join('') : '')
+      : '');
 }
 
 function selectResSlot(slot) {
