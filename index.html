@@ -281,6 +281,11 @@ input[type="date"].form-input, input[type="time"].form-input { -webkit-appearanc
 }
 .slot-btn.selected { background: var(--rose); border-color: var(--rose); color: var(--black); font-weight: 700; }
 .slot-btn:active { transform: scale(0.96); }
+.slot-btn.mini { padding: 6px 4px; font-size: 0.7rem; color: var(--text-light); }
+.slot-btn.mini.selected { color: var(--black); }
+.slot-grid.mini-grid { grid-template-columns: repeat(5,1fr); gap: 6px; grid-column: 1/-1; display: grid; }
+.per-btn { padding: 14px 8px; border-radius: var(--radius-sm); border: 1.5px solid rgba(196,135,141,0.35); background: var(--white); font-family: 'Jost', sans-serif; font-size: 0.9rem; font-weight: 600; color: var(--rose-dim); cursor: pointer; }
+.per-btn.active { background: var(--rose); border-color: var(--rose); color: var(--black); }
 
 /* ── RESERVA STATUS ── */
 .reserva-card {
@@ -1087,7 +1092,7 @@ function calChangeMonth(dir) {
 function selectResDate(dateStr) {
   resSelectedDate = dateStr;
   resSelectedTime = null;
-  resVerOtras = false;
+  resPeriodo = null;
   renderResCal();
   renderResSlots(dateStr);
   document.getElementById('step-3').style.display = 'block';
@@ -1112,8 +1117,10 @@ function getDaySchedule(dateStr) {
 
 // ── MOTOR DE HORARIOS INTELIGENTE ──
 // Cada 15 min se calcula cómo quedaría la jornada si la clienta reservara ahí.
-const PASO_HORAS = 15;
-const TOLERANCIA_NIVEL = { flexible: 40, medio: 8, estricto: 3 };
+const PASO_HORAS = 30;   // horas en punto y y media; las pegadas a otra cita se añaden aparte
+const MIN_SERVICIO = 15; // servicios más cortos que esto no cuentan para rellenar huecos
+const CORTE_TARDE = 14 * 60;
+const TOLERANCIA_NIVEL = { flexible: 40, medio: 12, estricto: 3 };
 const ESTADOS_LIBRES = ['cancelled', 'cancelled_by_client', 'rejected'];
 function calcularHoras(dateStr, dur, ahoraMin) {
   const sch = getDaySchedule(dateStr);
@@ -1135,28 +1142,36 @@ function calcularHoras(dateStr, dur, ahoraMin) {
     bloqueos.push({ s: as - prep, e: ae + prep, tipo: 'cita' });
   });
   // Servicio más corto que tienes: un hueco donde cabe se considera aprovechable
-  const duraciones = Object.values(services || {}).map(sv => parseInt(sv.time)).filter(t => t >= PASO_HORAS);
+  const duraciones = Object.values(services || {}).map(sv => parseInt(sv.time)).filter(t => t >= MIN_SERVICIO);
   const durMin = duraciones.length ? Math.min(...duraciones) : 0;
   const aprovechable = g => g >= fillMin || (durMin > 0 && g >= durMin);
   const lado = (g, tipo) => {
     if(g === 0) return tipo === 'cita' ? 10 : 8;
-    if(aprovechable(g)) return tipo === 'borde' ? -2 : -1;
-    return tipo === 'borde' ? -28 : -20;
+    // Al principio/final de la jornada y junto a un descanso, menos de fillMin es tiempo muerto
+    if(tipo === 'borde') return g >= fillMin ? -2 : -28;
+    return aprovechable(g) ? -1 : -20;
   };
   const cand = [];
-  const primero = Math.ceil(ini / PASO_HORAS) * PASO_HORAS;
-  for(let t = primero; t + dur <= fin; t += PASO_HORAS) {
-    if(ahoraMin !== null && t <= ahoraMin) continue;
+  // Inicios: horas en punto y y media + el inicio de jornada + justo tras cada cita o descanso
+  const inicios = new Set();
+  for(let t = Math.ceil(ini / PASO_HORAS) * PASO_HORAS; t + dur <= fin; t += PASO_HORAS) inicios.add(t);
+  inicios.add(ini);
+  bloqueos.forEach(b => inicios.add(b.e));
+  [...inicios].sort((a, b) => a - b).forEach(t => {
+    if(t < ini || t + dur > fin) return;
+    if(ahoraMin !== null && t <= ahoraMin) return;
     const e = t + dur;
-    if(bloqueos.some(b => t < b.e && e > b.s)) continue;
+    if(bloqueos.some(b => t < b.e && e > b.s)) return;
     let prevEnd = ini, prevTipo = 'borde', nextStart = fin, nextTipo = 'borde';
     bloqueos.forEach(b => {
       if(b.e <= t && b.e >= prevEnd) { if(b.e > prevEnd || b.tipo === 'cita') { prevEnd = b.e; prevTipo = b.tipo; } }
       if(b.s >= e && b.s <= nextStart) { if(b.s < nextStart || b.tipo === 'cita') { nextStart = b.s; nextTipo = b.tipo; } }
     });
-    const score = lado(t - prevEnd, prevTipo) + lado(nextStart - e, nextTipo);
+    // Preferencia por horas redondas
+    const redonda = t % 60 === 0 ? 3 : (t % 30 === 0 ? -2 : 0);
+    const score = lado(t - prevEnd, prevTipo) + lado(nextStart - e, nextTipo) + redonda;
     cand.push({ t, score });
-  }
+  });
   if(!cand.length) return { recomendadas: [], otras: [] };
   const mejor = Math.max(...cand.map(c => c.score));
   const umbral = mejor - TOLERANCIA_NIVEL[nivel];
@@ -1171,27 +1186,45 @@ function calcularHoras(dateStr, dur, ahoraMin) {
   };
 }
 
-let resVerOtras = false;
-function toggleOtrasHoras() { resVerOtras = !resVerOtras; renderResSlots(resSelectedDate); }
+let resPeriodo = null; // 'manana' | 'tarde'
+function elegirPeriodo(p) { resPeriodo = p; renderResSlots(resSelectedDate); }
 function renderResSlots(dateStr) {
   const grid = document.getElementById('res-slots-grid');
   const dur = resTotalTime || 60;
   const ahora = new Date();
   const hoyStr = ahora.getFullYear() + '-' + String(ahora.getMonth()+1).padStart(2,'0') + '-' + String(ahora.getDate()).padStart(2,'0');
   const r = calcularHoras(dateStr, dur, dateStr === hoyStr ? ahora.getHours()*60 + ahora.getMinutes() : null);
-  if(!r.recomendadas.length && !r.otras.length) {
+  const todas = r.recomendadas.concat(r.otras);
+  if(!todas.length) {
     grid.innerHTML = '<p style="font-size:0.82rem;color:var(--text-light);grid-column:1/-1;text-align:center;padding:16px 0;">Sin huecos disponibles este día</p>';
     return;
   }
-  if(resSelectedTime && r.otras.includes(resSelectedTime)) resVerOtras = true;
-  const btn = slot => `<button class="slot-btn${slot===resSelectedTime?' selected':''}" onclick="selectResSlot('${slot}')">${slot}</button>`;
+  const esTarde = h => timeToMin(h) >= CORTE_TARDE;
+  const nMan = todas.filter(h => !esTarde(h)).length, nTar = todas.length - nMan;
+  // Un solo tramo disponible: no hace falta preguntar
+  if(!nMan) resPeriodo = 'tarde'; else if(!nTar) resPeriodo = 'manana';
+  if(resSelectedTime) resPeriodo = esTarde(resSelectedTime) ? 'tarde' : 'manana';
+  const btn = (slot, mini) => `<button class="slot-btn${mini?' mini':''}${slot===resSelectedTime?' selected':''}" onclick="selectResSlot('${slot}')">${slot}</button>`;
   const tit = txt => `<div style="grid-column:1/-1;font-size:0.7rem;font-weight:700;color:var(--rose-dim);text-transform:uppercase;letter-spacing:1px;margin-top:4px;">${txt}</div>`;
-  grid.innerHTML =
-    tit('✨ Horarios recomendados') + r.recomendadas.map(btn).join('') +
-    (r.otras.length
-      ? `<button class="gal-more" style="grid-column:1/-1;margin:6px auto 2px;" onclick="toggleOtrasHoras()">${resVerOtras ? 'Ocultar otros horarios' : 'Ver otros horarios (' + r.otras.length + ')'}</button>` +
-        (resVerOtras ? r.otras.map(btn).join('') : '')
-      : '');
+  let html = '';
+  if(nMan && nTar) {
+    html += `<div style="grid-column:1/-1;font-size:0.85rem;color:var(--text);text-align:center;margin-bottom:2px;">¿Prefieres cita de mañana o de tarde?</div>
+      <div style="grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px;">
+        <button class="per-btn${resPeriodo==='manana'?' active':''}" onclick="elegirPeriodo('manana')">☀️ Mañana</button>
+        <button class="per-btn${resPeriodo==='tarde'?' active':''}" onclick="elegirPeriodo('tarde')">🌙 Tarde</button>
+      </div>`;
+  }
+  if(!resPeriodo) { grid.innerHTML = html; return; }
+  const delPeriodo = h => (resPeriodo === 'tarde') === esTarde(h);
+  let rec = r.recomendadas.filter(delPeriodo);
+  if(!rec.length) rec = r.otras.filter(delPeriodo);   // ese tramo no tiene recomendadas: se enseñan sus horas igualmente
+  const recSet = new Set(rec);
+  const resto = todas.filter(h => !recSet.has(h)).sort();
+  html += tit('✨ Horarios recomendados') + rec.map(h => btn(h, false)).join('');
+  if(resto.length) {
+    html += tit('Otros horarios disponibles') + `<div class="slot-grid mini-grid">${resto.map(h => btn(h, true)).join('')}</div>`;
+  }
+  grid.innerHTML = html;
 }
 
 function selectResSlot(slot) {
